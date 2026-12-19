@@ -4,9 +4,34 @@ const grid = document.getElementById("grid");
 const search = document.getElementById("search");
 const sortSel = document.getElementById("sort");
 const filtersEl = document.getElementById("filters");
+const activeFiltersEl = document.getElementById("active-filters");
 const paginationEl = document.getElementById("pagination");
 
 const clearBtn = document.getElementById("clear-all");
+const btnFilters = document.getElementById("btn-filters");
+const filterCountBadge = document.getElementById("filter-count-badge");
+const filterModal = document.getElementById("filter-modal");
+const filterSheetCount = document.getElementById("filter-sheet-count");
+const filterSheetClear = document.getElementById("filter-sheet-clear");
+const filterSheetClose = document.getElementById("filter-sheet-close");
+const filterSheetContent = document.getElementById("filter-sheet-content");
+const filterSheetFav = document.getElementById("filter-sheet-fav");
+const filterSheetExtsSection = document.getElementById("filter-sheet-exts-section");
+const filterSheetExts = document.getElementById("filter-sheet-exts");
+const filterSheetTagsSection = document.getElementById("filter-sheet-tags-section");
+const filterSheetTagsCount = document.getElementById("filter-sheet-tags-count");
+const filterTagSearch = document.getElementById("filter-tag-search");
+const filterSheetTags = document.getElementById("filter-sheet-tags");
+const filterSheetTagsEmpty = document.getElementById("filter-sheet-tags-empty");
+const filterSheetDone = document.getElementById("filter-sheet-done");
+
+const MOBILE_MEDIA = window.matchMedia("(max-width: 768px)");
+const COMPACT_PAGINATION_MEDIA = window.matchMedia("(max-width: 640px)");
+const TWO_COL_MEDIA = window.matchMedia("(max-width: 540px)");
+
+function isMobileViewport() {
+	return MOBILE_MEDIA.matches;
+}
 
 let allMemes = [];
 let activeExtFilter = null;
@@ -14,11 +39,28 @@ const activeTagFilters = new Set();
 let activeFavFilter = false;
 let currentPage = 1;
 let totalMemes = 0;
+let lastFilters = null;
 const SLIDING_PAGES = 5;
+
+/* -- Theme color meta & mobile header icons -- */
+
+{
+	const bg = getComputedStyle(document.documentElement).getPropertyValue("--color-bg-body").trim();
+	if (bg) {
+		const meta = document.createElement("meta");
+		meta.name = "theme-color";
+		meta.content = bg;
+		document.head.appendChild(meta);
+	}
+	const filtersIconEl = btnFilters?.querySelector(".btn-filters-icon");
+	if (filtersIconEl) filtersIconEl.innerHTML = icon("sliders-horizontal", 15);
+	if (filterSheetClose) filterSheetClose.innerHTML = icon("x", 18);
+}
 
 /* -- Per-page calculation -- */
 
 let cachedPerPage = null;
+let lastViewportWidth = window.innerWidth;
 function getPerPage() {
 	if (cachedPerPage !== null) return cachedPerPage;
 	const cfg = window.GRID_PER_PAGE;
@@ -35,10 +77,24 @@ function getPerPage() {
 	const gap = Number.parseFloat(style.columnGap) || 16;
 	const contentWidth =
 		grid.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
-	const cols = Math.max(1, Math.floor((contentWidth + gap) / (thumbSize + gap)));
-	const gridTop = grid.getBoundingClientRect().top;
-	const availableHeight = window.innerHeight - gridTop;
-	const rows = Math.max(1, Math.ceil((availableHeight + gap) / (thumbSize + gap)));
+	const mobile = isMobileViewport();
+	let cols;
+	let cellSize;
+	if (TWO_COL_MEDIA.matches) {
+		cols = 2;
+		cellSize = Math.max(120, Math.floor((contentWidth - gap) / 2));
+	} else if (mobile) {
+		cols = Math.max(2, Math.floor((contentWidth + gap) / (150 + gap)));
+		cellSize = Math.max(120, Math.floor((contentWidth - gap * (cols - 1)) / cols));
+	} else {
+		cols = Math.max(1, Math.floor((contentWidth + gap) / (thumbSize + gap)));
+		cellSize = thumbSize;
+	}
+	const gridTop = Math.max(0, grid.getBoundingClientRect().top);
+	const rawHeight = window.innerHeight - gridTop;
+	const availableHeight = mobile ? Math.max(rawHeight, window.innerHeight * 0.65) : rawHeight;
+	const minRows = mobile ? 4 : 1;
+	const rows = Math.max(minRows, Math.ceil((availableHeight + gap) / (cellSize + gap)));
 	cachedPerPage = cols * rows;
 	return cachedPerPage;
 }
@@ -113,7 +169,91 @@ async function load(q = "") {
 
 /* -- Filters -- */
 
+function getActiveFilterCount() {
+	return (activeFavFilter ? 1 : 0) + (activeExtFilter ? 1 : 0) + activeTagFilters.size;
+}
+
+function renderFilterSheetTags() {
+	if (!lastFilters || !filterSheetTags) return;
+	const entries = Object.entries(lastFilters.tags).sort((a, b) => a[0].localeCompare(b[0]));
+	const query = (filterTagSearch?.value || "").trim().toLowerCase();
+	const visible = query ? entries.filter(([tag]) => tag.toLowerCase().includes(query)) : entries;
+	let html = "";
+	for (const [tag, count] of visible) {
+		const active = activeTagFilters.has(tag) ? " active" : "";
+		html += `<span class="filter-chip tag-filter${active}" data-tag="${esc(tag)}">${esc(tag)} (${count})</span>`;
+	}
+	filterSheetTags.innerHTML = html;
+	if (filterSheetTagsEmpty) {
+		filterSheetTagsEmpty.hidden = visible.length > 0 || entries.length === 0;
+	}
+}
+
+function renderMobileFilters(filters) {
+	const activeCount = getActiveFilterCount();
+
+	if (btnFilters) btnFilters.classList.toggle("has-active", activeCount > 0);
+	if (filterCountBadge) {
+		filterCountBadge.textContent = String(activeCount);
+		filterCountBadge.hidden = activeCount === 0;
+	}
+
+	/* Active filter chips strip below mobile header */
+	if (activeFiltersEl) {
+		let activeHtml = "";
+		if (activeFavFilter) {
+			activeHtml += `<span class="filter-chip fav-filter active" data-fav="1">${icon("heart", 12)} Favorites <span class="filter-chip-x">${icon("x", 12)}</span></span>`;
+		}
+		if (activeExtFilter) {
+			activeHtml += `<span class="filter-chip ext-filter active" data-ext="${esc(activeExtFilter)}">${esc(activeExtFilter)} <span class="filter-chip-x">${icon("x", 12)}</span></span>`;
+		}
+		for (const tag of [...activeTagFilters].sort((a, b) => a.localeCompare(b))) {
+			activeHtml += `<span class="filter-chip tag-filter active" data-tag="${esc(tag)}">${esc(tag)} <span class="filter-chip-x">${icon("x", 12)}</span></span>`;
+		}
+		activeFiltersEl.innerHTML = activeHtml;
+	}
+
+	/* Filter bottom sheet sections */
+	if (filterSheetCount) {
+		filterSheetCount.textContent = activeCount ? `(${activeCount})` : "";
+	}
+	if (filterSheetClear) {
+		filterSheetClear.disabled = activeCount === 0;
+	}
+	if (filterSheetDone) {
+		filterSheetDone.textContent = `Show ${totalMemes} meme${totalMemes === 1 ? "" : "s"}`;
+	}
+	if (filterSheetFav) {
+		const activeFav = activeFavFilter ? " active" : "";
+		filterSheetFav.innerHTML = `<span class="filter-chip fav-filter${activeFav}" data-fav="1">${icon("heart", 14)} Favorites (${filters.fav_count})</span>`;
+	}
+
+	const extEntries = Object.entries(filters.exts).sort((a, b) => a[0].localeCompare(b[0]));
+	if (filterSheetExtsSection && filterSheetExts) {
+		filterSheetExtsSection.hidden = extEntries.length === 0;
+		filterSheetExts.innerHTML = extEntries
+			.map(([ext, count]) => {
+				const active = activeExtFilter === ext ? " active" : "";
+				return `<span class="filter-chip ext-filter${active}" data-ext="${esc(ext)}">${esc(ext)} (${count})</span>`;
+			})
+			.join("");
+	}
+
+	const tagEntries = Object.entries(filters.tags);
+	if (filterSheetTagsSection) {
+		filterSheetTagsSection.hidden = tagEntries.length === 0;
+	}
+	if (filterSheetTagsCount) {
+		filterSheetTagsCount.textContent = tagEntries.length ? `(${tagEntries.length})` : "";
+	}
+	if (filterTagSearch) {
+		filterTagSearch.hidden = tagEntries.length <= 6 && !filterTagSearch.value;
+	}
+	renderFilterSheetTags();
+}
+
 function buildFilters(filters) {
+	lastFilters = filters;
 	let html = "";
 	const active_fav = activeFavFilter ? " active" : "";
 	html += `<span class="filter-chip fav-filter${active_fav}" data-fav="1">${icon("heart", 12)} Favorites (${filters.fav_count})</span>`;
@@ -134,6 +274,7 @@ function buildFilters(filters) {
 		}
 	}
 	filtersEl.innerHTML = html;
+	renderMobileFilters(filters);
 }
 
 /* -- Grid rendering -- */
@@ -156,17 +297,18 @@ function renderGrid() {
 function renderPagination() {
 	const pageSize = getPerPage();
 	const totalPages = Math.max(1, Math.ceil(totalMemes / pageSize));
+	const slidingPages = COMPACT_PAGINATION_MEDIA.matches ? 1 : SLIDING_PAGES;
 
 	const pages = [];
-	if (totalPages <= SLIDING_PAGES + 3) {
+	if (totalPages <= slidingPages + 3) {
 		for (let i = 1; i <= totalPages; i++) pages.push(i);
 	} else {
-		const half = Math.floor(SLIDING_PAGES / 2);
+		const half = Math.floor(slidingPages / 2);
 		let start = Math.max(2, currentPage - half);
-		let end = start + SLIDING_PAGES - 1;
+		let end = start + slidingPages - 1;
 		if (end > totalPages - 1) {
 			end = totalPages - 1;
-			start = end - SLIDING_PAGES + 1;
+			start = end - slidingPages + 1;
 		}
 		pages.push(1);
 		if (start > 2) pages.push("...");
@@ -257,7 +399,7 @@ function resetView() {
 clearBtn.addEventListener("click", resetView);
 document.getElementById("logo").addEventListener("click", resetView);
 
-filtersEl.addEventListener("click", (e) => {
+function handleFilterChipClick(e) {
 	const chip = e.target.closest(".filter-chip");
 	if (!chip) return;
 	if (chip.dataset.fav !== undefined) {
@@ -271,5 +413,58 @@ filtersEl.addEventListener("click", (e) => {
 	}
 	currentPage = 1;
 	prevIds = new Set();
+	window.scrollTo({ top: 0 });
 	load(search.value);
+}
+
+filtersEl.addEventListener("click", handleFilterChipClick);
+activeFiltersEl?.addEventListener("click", handleFilterChipClick);
+filterSheetContent?.addEventListener("click", handleFilterChipClick);
+
+if (filterModal) {
+	wireDialog(filterModal, { cancel: "filter-sheet-close" });
+	btnFilters?.addEventListener("click", () => {
+		filterModal.showModal();
+		refreshIcons();
+	});
+	filterSheetDone?.addEventListener("click", () => filterModal.close());
+	filterSheetClear?.addEventListener("click", () => {
+		activeExtFilter = null;
+		activeTagFilters.clear();
+		activeFavFilter = false;
+		if (filterTagSearch) filterTagSearch.value = "";
+		currentPage = 1;
+		prevIds = new Set();
+		window.scrollTo({ top: 0 });
+		load(search.value);
+	});
+	filterTagSearch?.addEventListener("input", renderFilterSheetTags);
+	filterModal.addEventListener("close", () => {
+		if (filterTagSearch?.value) {
+			filterTagSearch.value = "";
+			renderFilterSheetTags();
+		}
+	});
+}
+
+let resizeTimer;
+window.addEventListener("resize", () => {
+	if (window.innerWidth === lastViewportWidth) return;
+	lastViewportWidth = window.innerWidth;
+	clearTimeout(resizeTimer);
+	resizeTimer = setTimeout(() => {
+		if (!isMobileViewport() && filterModal?.open) {
+			filterModal.close();
+		}
+		const prevPerPage = cachedPerPage;
+		cachedPerPage = null;
+		const nextPerPage = getPerPage();
+		if (prevPerPage !== null && nextPerPage !== prevPerPage) {
+			currentPage = 1;
+			prevIds = new Set();
+			load(search.value);
+		} else {
+			renderPagination();
+		}
+	}, 250);
 });

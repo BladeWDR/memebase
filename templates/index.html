@@ -3,16 +3,25 @@
 <div class="sticky-top">
 <header>
   <h1 id="logo" style="cursor:pointer">{{ title }}{% if version %} <sup class="version-tag">v{{ version }}</sup>{% endif %}</h1>
-  <input type="search" id="search" placeholder="Search memes...">
-  <button id="clear-all" disabled>Clear</button>
-  <select id="sort">
-    <option value="newest">Newest</option>
-    <option value="name">Name</option>
-    <option value="oldest">Oldest</option>
-    <option value="favorites">Favorites</option>
-  </select>
+  <div class="header-search-row">
+    <input type="search" id="search" placeholder="Search memes...">
+    <button id="clear-all" disabled>Clear</button>
+    <select id="sort">
+      <option value="newest">Newest</option>
+      <option value="name">Name</option>
+      <option value="oldest">Oldest</option>
+      <option value="favorites">Favorites</option>
+    </select>
+  </div>
+  <button class="btn-header-icon mobile-only" id="btn-select-mode" type="button" title="Select memes" aria-label="Select memes" aria-pressed="false"></button>
+  <button class="btn-filters mobile-only" id="btn-filters" type="button" aria-label="Filters">
+    <span class="btn-filters-icon"></span>
+    <span class="btn-filters-label">Filters</span>
+    <span class="filter-badge" id="filter-count-badge" hidden>0</span>
+  </button>
   <button class="btn-add" id="btn-add">+ Add</button>
 </header>
+<div class="active-filters mobile-only" id="active-filters"></div>
 <div class="select-bar" id="select-bar">
   <span id="sel-count">0 selected</span>
   <button class="btn-auto" id="sel-auto">Auto</button>
@@ -83,6 +92,39 @@
 </div>
 <div class="grid{{ ' masonry' if grid_layout == 'masonry' else '' }}" id="grid"></div>
 <div id="pagination"></div>
+
+<dialog id="filter-modal" class="filter-sheet">
+  <div class="modal-body filter-sheet-body">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="filter-sheet-header">
+      <h3>Filters <span class="filter-sheet-count" id="filter-sheet-count"></span></h3>
+      <div class="filter-sheet-header-actions">
+        <button type="button" class="btn-sheet-clear" id="filter-sheet-clear" disabled>Clear</button>
+        <button type="button" class="btn-sheet-close" id="filter-sheet-close" aria-label="Close filters"></button>
+      </div>
+    </div>
+    <div class="filter-sheet-content" id="filter-sheet-content">
+      <div class="filter-sheet-section" id="filter-sheet-fav-section">
+        <div class="filter-sheet-chips" id="filter-sheet-fav"></div>
+      </div>
+      <div class="filter-sheet-section" id="filter-sheet-exts-section" hidden>
+        <div class="filter-sheet-label">Type</div>
+        <div class="filter-sheet-chips" id="filter-sheet-exts"></div>
+      </div>
+      <div class="filter-sheet-section" id="filter-sheet-tags-section" hidden>
+        <div class="filter-sheet-label-row">
+          <span class="filter-sheet-label">Tags <span id="filter-sheet-tags-count"></span></span>
+        </div>
+        <input type="search" id="filter-tag-search" class="filter-tag-search" placeholder="Filter tags..." hidden>
+        <div class="filter-sheet-chips" id="filter-sheet-tags"></div>
+        <div class="filter-sheet-empty" id="filter-sheet-tags-empty" hidden>No matching tags</div>
+      </div>
+    </div>
+    <div class="filter-sheet-footer">
+      <button type="button" class="btn-save filter-sheet-done" id="filter-sheet-done">Done</button>
+    </div>
+  </div>
+</dialog>
 
 <dialog id="info-modal">
   <div class="modal-body">

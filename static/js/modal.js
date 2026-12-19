@@ -126,7 +126,7 @@ grid.addEventListener("click", (e) => {
 	const [stem, ext] = splitExt(filename);
 	const src = `/memes/${currentId}/${encodeURIComponent(filename)}`;
 	if (isVideo(filename)) {
-		mMedia.innerHTML = `<video src="${src}" controls loop autoplay></video>`;
+		mMedia.innerHTML = `<video src="${src}" controls loop autoplay playsinline></video>`;
 	} else {
 		mMedia.innerHTML = `<img src="${src}" alt="">`;
 	}
@@ -151,6 +151,8 @@ grid.addEventListener("click", (e) => {
 	autoOpenBtn.disabled = isVideo(filename);
 	autoOpenBtn.title = isVideo(filename) ? "Auto-detect is not available for videos" : "";
 	modal.showModal();
+	const modalBody = modal.querySelector(".modal-body");
+	if (modalBody) modalBody.scrollTop = 0;
 	modal.focus();
 	refreshIcons();
 	loadMeta(currentId);

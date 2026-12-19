@@ -519,3 +519,15 @@ class TestOpenGraph:
             )
         assert resp.status_code == 200
         assert resp.data == b"\x89PNGfake"
+
+
+class TestMobileUI:
+    def test_index_renders_mobile_controls_and_filter_sheet(self, client):
+        resp = client.get("/")
+        assert resp.status_code == 200
+        assert b"viewport-fit=cover" in resp.data
+        assert b'id="btn-filters"' in resp.data
+        assert b'id="btn-select-mode"' in resp.data
+        assert b'id="active-filters"' in resp.data
+        assert b'id="filter-modal"' in resp.data
+        assert b'id="filter-tag-search"' in resp.data

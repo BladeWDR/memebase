@@ -3,13 +3,35 @@
 const selectedIds = new Set();
 const selectBar = document.getElementById("select-bar");
 const selCount = document.getElementById("sel-count");
+const selectModeBtn = document.getElementById("btn-select-mode");
+const selAutoBtnEl = document.getElementById("sel-auto");
+const selTagBtnEl = document.getElementById("sel-tag");
+const selDeleteBtnEl = document.getElementById("sel-delete");
+let selectMode = false;
+let suppressNextClick = false;
+
+if (selectModeBtn) {
+	selectModeBtn.innerHTML = icon("square-check", 16);
+}
+refreshIcons();
 
 /* -- Selection management -- */
+
+function syncSelectModeBtn() {
+	if (!selectModeBtn) return;
+	const active = selectMode || selectedIds.size > 0;
+	selectModeBtn.classList.toggle("active", active);
+	selectModeBtn.setAttribute("aria-pressed", String(active));
+}
 
 function updateSelectBar() {
 	const n = selectedIds.size;
 	selCount.textContent = `${n} selected`;
-	selectBar.classList.toggle("visible", n > 0);
+	selectBar.classList.toggle("visible", n > 0 || selectMode);
+	if (selAutoBtnEl) selAutoBtnEl.disabled = n === 0;
+	if (selTagBtnEl) selTagBtnEl.disabled = n === 0;
+	if (selDeleteBtnEl) selDeleteBtnEl.disabled = n === 0;
+	syncSelectModeBtn();
 }
 
 function restoreSelection() {
@@ -19,6 +41,7 @@ function restoreSelection() {
 }
 
 function clearSelection() {
+	selectMode = false;
 	selectedIds.clear();
 	grid.querySelectorAll(".card.selected").forEach((c) => {
 		c.classList.remove("selected");
@@ -26,29 +49,114 @@ function clearSelection() {
 	updateSelectBar();
 }
 
-/* -- Shift+click selection -- */
+function toggleCardSelection(card) {
+	const id = card.dataset.id;
+	if (selectedIds.has(id)) {
+		selectedIds.delete(id);
+		card.classList.remove("selected");
+	} else {
+		selectedIds.add(id);
+		card.classList.add("selected");
+	}
+	updateSelectBar();
+	resetSelDelete();
+}
+
+/* -- Shift+click, select mode, and touch long-press selection -- */
+
+selectModeBtn?.addEventListener("click", () => {
+	if (selectMode || selectedIds.size > 0) {
+		clearSelection();
+	} else {
+		selectMode = true;
+		updateSelectBar();
+	}
+});
 
 grid.addEventListener(
 	"click",
 	(e) => {
-		if (!e.shiftKey) return;
+		if (suppressNextClick) {
+			suppressNextClick = false;
+			e.preventDefault();
+			e.stopPropagation();
+			return;
+		}
+		const isTouchSelect = selectMode || (isMobileViewport() && selectedIds.size > 0);
+		if (!e.shiftKey && !isTouchSelect) return;
 		const card = e.target.closest(".card");
 		if (!card) return;
 		e.preventDefault();
 		e.stopPropagation();
-		const id = card.dataset.id;
-		if (selectedIds.has(id)) {
-			selectedIds.delete(id);
-			card.classList.remove("selected");
-		} else {
-			selectedIds.add(id);
-			card.classList.add("selected");
-		}
-		updateSelectBar();
-		resetSelDelete();
+		toggleCardSelection(card);
 	},
 	true,
 );
+
+let longPressTimer = null;
+let longPressStart = null;
+let longPressTriggered = false;
+let suppressClickTimer = null;
+
+function cancelLongPress() {
+	if (longPressTimer) {
+		clearTimeout(longPressTimer);
+		longPressTimer = null;
+	}
+	longPressStart = null;
+}
+
+grid.addEventListener(
+	"touchstart",
+	(e) => {
+		if (e.touches.length !== 1) {
+			cancelLongPress();
+			return;
+		}
+		const card = e.target.closest(".card");
+		if (!card) return;
+		longPressTriggered = false;
+		const touch = e.touches[0];
+		longPressStart = { x: touch.clientX, y: touch.clientY };
+		longPressTimer = setTimeout(() => {
+			longPressTimer = null;
+			longPressTriggered = true;
+			suppressNextClick = true;
+			clearTimeout(suppressClickTimer);
+			suppressClickTimer = setTimeout(() => {
+				suppressNextClick = false;
+			}, 400);
+			selectMode = true;
+			toggleCardSelection(card);
+			navigator.vibrate?.(15);
+		}, 450);
+	},
+	{ passive: true },
+);
+
+grid.addEventListener(
+	"touchmove",
+	(e) => {
+		if (!longPressTimer || !longPressStart) return;
+		const touch = e.touches[0];
+		if (
+			Math.abs(touch.clientX - longPressStart.x) > 10 ||
+			Math.abs(touch.clientY - longPressStart.y) > 10
+		) {
+			cancelLongPress();
+		}
+	},
+	{ passive: true },
+);
+
+grid.addEventListener("touchend", cancelLongPress, { passive: true });
+grid.addEventListener("touchcancel", cancelLongPress, { passive: true });
+grid.addEventListener("contextmenu", (e) => {
+	if (longPressTriggered) {
+		e.preventDefault();
+		longPressTriggered = false;
+	}
+});
 
 /* -- Selection bar buttons -- */
 
@@ -64,7 +172,7 @@ document.getElementById("sel-all").addEventListener("click", () => {
 document.getElementById("sel-clear").addEventListener("click", clearSelection);
 
 document.addEventListener("keydown", (e) => {
-	if (e.key === "Escape" && selectedIds.size && !anyDialogOpen()) {
+	if (e.key === "Escape" && (selectedIds.size || selectMode) && !anyDialogOpen()) {
 		clearSelection();
 	}
 });

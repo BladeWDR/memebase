@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>{{ meme.filename }} - {{ title }}</title>
 {% if share_url %}
 <link rel="canonical" href="{{ share_url }}">
@@ -70,11 +70,13 @@ body {
 .meme-title {
 	font-size: 1.5rem;
 	margin: 0;
+	overflow-wrap: anywhere;
 }
 .meme-desc {
 	color: var(--color-text-muted, #94a3b8);
 	font-size: 1rem;
 	margin: 0;
+	overflow-wrap: anywhere;
 }
 .btn-back {
 	display: inline-block;
@@ -86,12 +88,26 @@ body {
 	border-radius: 6px;
 	font-weight: 500;
 }
+@media (max-width: 768px) {
+	body {
+		padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom));
+	}
+	.meme-media {
+		max-height: 62dvh;
+	}
+	.meme-title {
+		font-size: 1.2rem;
+	}
+	.meme-desc {
+		font-size: 0.9rem;
+	}
+}
 </style>
 </head>
 <body>
   <div class="meme-container">
     {% if is_video %}
-    <video class="meme-media" src="{{ raw_url }}" controls loop autoplay></video>
+    <video class="meme-media" src="{{ raw_url }}" controls loop autoplay playsinline></video>
     {% else %}
     <img class="meme-media" src="{{ raw_url }}" alt="{{ meme.filename }}">
     {% endif %}
